@@ -47,6 +47,19 @@ public class StreakServiceTests
             Times.Once);
     }
 
+    // Negatiivne test eelmisele testile
+    [Fact]
+    public async Task CheckAsync_NoUsersWithStreak_ResetsNothingAndNotifiesNobody()
+    {
+        ArrangeUsersWithStreak();
+
+        var reset = await CreateService().CheckAsync();
+
+        Assert.Empty(reset);
+        _users.Verify(u => u.SaveChangesAsync(), Times.Never);
+        _notifier.Verify(n => n.NotifyAsync(It.IsAny<int[]>()), Times.Never);
+    }
+
     [Fact]
     public async Task CheckAsync_CompletedYesterday_KeepsStreakAndSavesNothing()
     {
@@ -65,5 +78,36 @@ public class StreakServiceTests
         Assert.Equal(4, user.CurrentStreak);
         _users.Verify(u => u.SaveChangesAsync(), Times.Never);
         _notifier.Verify(n => n.NotifyAsync(It.IsAny<int[]>()), Times.Never);
+    }
+
+    // Negatiivne test eelmisele testile
+    [Fact]
+    public async Task CheckAsync_TwoUsersOneMissedDay_ResetsOnlyTheUserWhoMissed()
+    {
+        var missed = new User
+        {
+            Id = 3,
+            Username = "sasha",
+            CurrentStreak = 5,
+            LastCompletedDate = new DateOnly(2026, 11, 20)
+        };
+        var active = new User
+        {
+            Id = 4,
+            Username = "alexa",
+            CurrentStreak = 4,
+            LastCompletedDate = new DateOnly(2026, 11, 22) // yesterday
+        };
+        ArrangeUsersWithStreak(missed, active);
+
+        var reset = await CreateService().CheckAsync();
+
+        var item = Assert.Single(reset);
+        Assert.Equal(3, item.UserId);
+        Assert.Equal(0, missed.CurrentStreak);
+        Assert.Equal(4, active.CurrentStreak);
+        _notifier.Verify(
+            n => n.NotifyAsync(It.Is<int[]>(ids => ids.SequenceEqual(new[] { 3 }))),
+            Times.Once);
     }
 }
