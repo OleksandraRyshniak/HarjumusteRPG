@@ -2,7 +2,7 @@
 
 Pawly is a game-style habit tracker. Users add habits, mark them done every day and earn XP, levels, coins and achievements. Consecutive days form a streak that breaks when a day is missed. Coins are spent on pets, and the leaderboard of friends updates in real time.
 
-Joint final project for the courses *Programmeerimine* and *Hajusrakendused* (TTHK, TARpv24).
+Joint final project for the courses *Programmeerimine* and *Hajusrakendused* (TECHNO +TLN, TARpv24).
 
 ## Architecture
 
