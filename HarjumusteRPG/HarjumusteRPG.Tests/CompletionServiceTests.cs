@@ -59,6 +59,22 @@ public class CompletionServiceTests
         Assert.Equal(Today, user.LastCompletedDate);
     }
 
+    // Negatiivne test
+    [Fact]
+    public async Task CompleteAsync_InactiveHabit_ReturnsInvalidAndGivesNoReward()
+    {
+        var user = ArrangeHabitAndUser();
+        _habits.Setup(h => h.GetByIdForUserAsync(HabitId, UserId))
+            .ReturnsAsync(new Habit { Id = HabitId, UserId = UserId, IsDaily = true, IsActive = false });
+
+        var result = await CreateService().CompleteAsync(HabitId, UserId);
+
+        Assert.Equal(ServiceStatus.Invalid, result.Status);
+        Assert.Equal(0, user.Xp);
+        Assert.Equal(0, user.Coins);
+        Assert.Equal(0, user.CurrentStreak);
+    }
+
     [Fact]
     public async Task CompleteAsync_ValidHabit_SavesOnceAndNotifiesFriends()
     {
@@ -75,6 +91,21 @@ public class CompletionServiceTests
             Times.Once);
     }
 
+    // Negatiivne test
+    [Fact]
+    public async Task CompleteAsync_UnknownHabit_SavesAndNotifiesNothing()
+    {
+        _habits.Setup(h => h.GetByIdForUserAsync(HabitId, UserId)).ReturnsAsync((Habit?)null);
+        _users.Setup(u => u.GetByIdAsync(UserId)).ReturnsAsync(new User { Id = UserId });
+
+        var result = await CreateService().CompleteAsync(HabitId, UserId);
+
+        Assert.Equal(ServiceStatus.NotFound, result.Status);
+        _completions.Verify(c => c.AddAsync(It.IsAny<HabitCompletion>()), Times.Never);
+        _completions.Verify(c => c.SaveChangesAsync(), Times.Never);
+        _notifier.Verify(n => n.NotifyAsync(It.IsAny<int[]>()), Times.Never);
+    }
+
     [Fact]
     public async Task CompleteAsync_EnoughXp_LevelsUpAndGivesBonusCoins()
     {
@@ -85,6 +116,20 @@ public class CompletionServiceTests
         Assert.True(result.Value!.LeveledUp);
         Assert.Equal(2, user.Level);
         Assert.Equal(GameRules.CoinsPerCompletion + GameRules.CoinsPerLevelUp, user.Coins);
+    }
+
+    // Negatiivne test
+    [Fact]
+    public async Task CompleteAsync_NotEnoughXp_DoesNotLevelUp()
+    {
+        var user = ArrangeHabitAndUser(xp: 50);
+
+        var result = await CreateService().CompleteAsync(HabitId, UserId);
+
+        Assert.False(result.Value!.LeveledUp);
+        Assert.Equal(1, user.Level);
+        Assert.Equal(50 + GameRules.XpPerCompletion, user.Xp);
+        Assert.Equal(GameRules.CoinsPerCompletion, user.Coins); // no level-up bonus
     }
 
     [Fact]
@@ -100,6 +145,23 @@ public class CompletionServiceTests
         _notifier.Verify(n => n.NotifyAsync(It.IsAny<int[]>()), Times.Never);
     }
 
+    // Negatiivne test 
+    [Fact]
+    public async Task CompleteAsync_HabitNotScheduledToday_ReturnsInvalidAndSavesNothing()
+    {
+        // Tuesday only, but today is Monday
+        var user = ArrangeHabitAndUser();
+        _habits.Setup(h => h.GetByIdForUserAsync(HabitId, UserId))
+            .ReturnsAsync(new Habit { Id = HabitId, UserId = UserId, IsDaily = false, DaysOfWeek = "2", IsActive = true });
+
+        var result = await CreateService().CompleteAsync(HabitId, UserId);
+
+        Assert.Equal(ServiceStatus.Invalid, result.Status);
+        Assert.Equal(0, user.Xp);
+        _completions.Verify(c => c.SaveChangesAsync(), Times.Never);
+        _notifier.Verify(n => n.NotifyAsync(It.IsAny<int[]>()), Times.Never);
+    }
+
     [Fact]
     public async Task CompleteAsync_UnknownHabit_ReturnsNotFound()
     {
@@ -109,5 +171,18 @@ public class CompletionServiceTests
         var result = await CreateService().CompleteAsync(HabitId, UserId);
 
         Assert.Equal(ServiceStatus.NotFound, result.Status);
+    }
+
+    // Negatiivne test 
+    [Fact]
+    public async Task CompleteAsync_UnknownUser_ReturnsNotFound()
+    {
+        ArrangeHabitAndUser();
+        _users.Setup(u => u.GetByIdAsync(UserId)).ReturnsAsync((User?)null);
+
+        var result = await CreateService().CompleteAsync(HabitId, UserId);
+
+        Assert.Equal(ServiceStatus.NotFound, result.Status);
+        _completions.Verify(c => c.SaveChangesAsync(), Times.Never);
     }
 }
